@@ -55,7 +55,7 @@ import java.util.Map;
 import java.util.Set;
 
 public class MainActivity extends Activity {
-    private static final int REQ_PERM = 1, REQ_EXPORT = 2, REQ_IMPORT = 3, REQ_BACKUP = 4, REQ_DEVICE_BACKUP = 5;
+    private static final int REQ_PERM = 1, REQ_EXPORT = 2, REQ_IMPORT = 3, REQ_BACKUP = 4, REQ_DEVICE_BACKUP = 5, REQ_EXPORT_TREE = 6;
 
     private Store.Result data = new Store.Result();
     private final List<Source> fileSources = new ArrayList<>();
@@ -67,6 +67,11 @@ public class MainActivity extends Activity {
     private String search = "";
     private String label = null;
     private boolean merged = false;
+    private boolean favOnly = false;
+    private CheckBox mergeBox, favBox;
+    private List<List<Contact>> pendingGroups;
+    private List<String> pendingNames;
+    private String pendingFormat = "vcf";
 
     private final List<Store.UndoItem> lastOp = new ArrayList<>();
     private String lastOpText = "";
@@ -85,6 +90,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
+        hidden.addAll(prefs.getStringSet("hidden", new HashSet<String>()));
+        merged = prefs.getBoolean("merged", false);
+        favOnly = prefs.getBoolean("fav_only", false);
         buildUi();
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
@@ -139,20 +147,28 @@ public class MainActivity extends Activity {
             public void onNothingSelected(AdapterView<?> p) { }
         });
         row2.addView(labelSpinner, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        CheckBox mergeBox = new CheckBox(this);
+        favBox = new CheckBox(this);
+        favBox.setText("★ מועדפים בלבד");
+        favBox.setChecked(favOnly);
+        favBox.setOnCheckedChangeListener((v, on) -> { favOnly = on; saveView(); selected.clear(); refresh(); });
+        row2.addView(favBox);
+        mergeBox = new CheckBox(this);
         mergeBox.setText("איחוד כפולים");
-        mergeBox.setOnCheckedChangeListener((v, on) -> { merged = on; selected.clear(); refresh(); });
+        mergeBox.setChecked(merged);
+        mergeBox.setOnCheckedChangeListener((v, on) -> { merged = on; saveView(); selected.clear(); refresh(); });
         row2.addView(mergeBox);
         root.addView(row2);
 
         HorizontalScrollView bs = new HorizontalScrollView(this);
         LinearLayout buttons = new LinearLayout(this);
         buttons.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        addButton(buttons, "מה להציג", v -> showDisplay());
+        addButton(buttons, "העתק מ… אל…", v -> startCopyFromTo());
+        addButton(buttons, "ייצוא לקובץ", v -> startExport());
         addButton(buttons, "גיבוי סים ומכשיר", v -> startDeviceBackup());
+        addButton(buttons, "העתק נבחרים אל…", v -> startCopy());
         addButton(buttons, "בחר הכל", v -> { for (Contact c : shown) selected.add(c.uid); refresh(); });
         addButton(buttons, "נקה בחירה", v -> { selected.clear(); refresh(); });
-        addButton(buttons, "העתק אל…", v -> startCopy());
-        addButton(buttons, "ייצוא", v -> startExport());
         addButton(buttons, "ייבוא קובץ", v -> startImport());
         bs.addView(buttons);
         root.addView(bs);
@@ -239,6 +255,7 @@ public class MainActivity extends Activity {
             cb.setChecked(!hidden.contains(s.key));
             cb.setOnCheckedChangeListener((v, on) -> {
                 if (on) hidden.remove(s.key); else hidden.add(s.key);
+                saveView();
                 selected.clear();
                 refresh();
             });
@@ -275,6 +292,7 @@ public class MainActivity extends Activity {
 
     private boolean matches(Contact c) {
         if (hidden.contains(c.sourceKey)) return false;
+        if (favOnly && !c.starred) return false;
         if (label != null && !c.groups.contains(label)) return false;
         if (search.isEmpty()) return true;
         if (c.name.toLowerCase().contains(search)) return true;
@@ -327,6 +345,118 @@ public class MainActivity extends Activity {
         return m;
     }
 
+    private void saveView() {
+        prefs.edit().putStringSet("hidden", new HashSet<>(hidden))
+                .putBoolean("merged", merged).putBoolean("fav_only", favOnly).apply();
+    }
+
+    /** One place to choose what the list shows. Saved and restored on the next opening. */
+    private void showDisplay() {
+        List<Source> srcs = allSources();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setPadding(dp(20), dp(10), dp(20), 0);
+        TextView h1 = new TextView(this);
+        h1.setText("אילו סוגים להציג (נשמר גם לפעם הבאה):");
+        h1.setTypeface(null, Typeface.BOLD);
+        box.addView(h1);
+        List<CheckBox> boxes = new ArrayList<>();
+        for (Source s : srcs) {
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            CheckBox cb = new CheckBox(this);
+            cb.setChecked(!hidden.contains(s.key));
+            boxes.add(cb);
+            r.addView(cb);
+            r.addView(badge(s));
+            TextView tv = new TextView(this);
+            tv.setText("  " + s.label + " (" + s.count + ")");
+            r.addView(tv);
+            r.setOnClickListener(v -> cb.toggle());
+            box.addView(r);
+        }
+        LinearLayout quick = new LinearLayout(this);
+        Button all = new Button(this); all.setText("הכול"); all.setAllCaps(false);
+        all.setOnClickListener(v -> { for (CheckBox cb : boxes) cb.setChecked(true); });
+        Button none = new Button(this); none.setText("כלום"); none.setAllCaps(false);
+        none.setOnClickListener(v -> { for (CheckBox cb : boxes) cb.setChecked(false); });
+        quick.addView(all); quick.addView(none);
+        box.addView(quick);
+
+        TextView h2 = new TextView(this);
+        h2.setText("\nעוד:");
+        h2.setTypeface(null, Typeface.BOLD);
+        box.addView(h2);
+        CheckBox fav = new CheckBox(this); fav.setText("★ מועדפים בלבד"); fav.setChecked(favOnly); box.addView(fav);
+        CheckBox mer = new CheckBox(this); mer.setText("איחוד כפולים"); mer.setChecked(merged); box.addView(mer);
+
+        TextView h3 = new TextView(this);
+        h3.setText("\nמה להציג מתחת לשם:");
+        h3.setTypeface(null, Typeface.BOLD);
+        box.addView(h3);
+        String[][] fields = {{"show_phone", "טלפון", "1"}, {"show_email", "דואר אלקטרוני", "0"},
+                {"show_org", "ארגון ותפקיד", "0"}, {"show_address", "כתובת", "0"}};
+        List<CheckBox> fb = new ArrayList<>();
+        for (String[] f : fields) {
+            CheckBox cb = new CheckBox(this);
+            cb.setText(f[1]);
+            cb.setChecked(prefs.getBoolean(f[0], f[2].equals("1")));
+            fb.add(cb);
+            box.addView(cb);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this).setTitle("מה להציג").setView(sv)
+                .setPositiveButton("שמור", (d, w) -> {
+                    for (int i = 0; i < srcs.size(); i++) {
+                        if (boxes.get(i).isChecked()) hidden.remove(srcs.get(i).key); else hidden.add(srcs.get(i).key);
+                    }
+                    SharedPreferences.Editor e = prefs.edit();
+                    for (int i = 0; i < fields.length; i++) e.putBoolean(fields[i][0], fb.get(i).isChecked());
+                    e.apply();
+                    favOnly = fav.isChecked();
+                    merged = mer.isChecked();
+                    favBox.setChecked(favOnly);
+                    mergeBox.setChecked(merged);
+                    saveView();
+                    selected.clear();
+                    rebuildSources();
+                })
+                .setNegativeButton("ביטול", null).show();
+    }
+
+    /** Copy everything from one type to another type. */
+    private void startCopyFromTo() {
+        List<Source> srcs = allSources();
+        if (srcs.isEmpty()) { toast("אין מקורות."); return; }
+        String[] names = new String[srcs.size()];
+        for (int i = 0; i < names.length; i++) names[i] = srcs.get(i).label + " (" + srcs.get(i).count + ")";
+        new AlertDialog.Builder(this).setTitle("להעתיק מ…")
+                .setItems(names, (d, w) -> {
+                    Source from = srcs.get(w);
+                    List<Contact> list = new ArrayList<>();
+                    for (Contact c : allContacts()) {
+                        if (!c.sourceKey.equals(from.key)) continue;
+                        if (favOnly && !c.starred) continue;
+                        list.add(c);
+                    }
+                    if (list.isEmpty()) { toast("אין אנשי קשר במקור הזה."); return; }
+                    List<Source> targets = new ArrayList<>();
+                    for (Source t : Store.targets(this, data)) if (!t.key.equals(from.key)) targets.add(t);
+                    String[] tn = new String[targets.size()];
+                    for (int i = 0; i < tn.length; i++) tn[i] = targets.get(i).label;
+                    new AlertDialog.Builder(this)
+                            .setTitle("להעתיק " + list.size() + (favOnly ? " מועדפים" : "") + " מ" + from.label + " אל…")
+                            .setItems(tn, (d2, w2) -> {
+                                Source t = targets.get(w2);
+                                if (t.category == Source.GOOGLE) chooseLabel(list, t); else preview(list, t, null);
+                            })
+                            .setNegativeButton("ביטול", null).show();
+                })
+                .setNegativeButton("ביטול", null).show();
+    }
+
     private void showDetails(Contact c) {
         StringBuilder b = new StringBuilder();
         List<Contact> members = c.members != null ? c.members : java.util.Collections.singletonList(c);
@@ -340,7 +470,20 @@ public class MainActivity extends Activity {
         if (!c.address.isEmpty()) b.append("כתובת: ").append(c.address).append('\n');
         if (!c.note.isEmpty()) b.append("הערה: ").append(c.note).append('\n');
         if (!c.groups.isEmpty()) b.append("תוויות: ").append(android.text.TextUtils.join(", ", c.groups)).append('\n');
-        new AlertDialog.Builder(this).setTitle(c.name).setMessage(b.toString()).setPositiveButton("סגור", null).show();
+        AlertDialog.Builder dlg = new AlertDialog.Builder(this).setTitle(c.name).setMessage(b.toString()).setPositiveButton("סגור", null);
+        final List<Contact> rawMembers = new ArrayList<>();
+        for (Contact m : members) if (m.rawId >= 0) rawMembers.add(m);
+        if (!rawMembers.isEmpty()) {
+            final boolean on = !c.starred;
+            dlg.setNeutralButton(on ? "★ הוסף למועדפים" : "הסר ממועדפים", (d, w) -> {
+                int ok = 0;
+                for (Contact m : rawMembers) if (Store.setStarred(getContentResolver(), m.rawId, on)) { m.starred = on; ok++; }
+                c.starred = on;
+                toast(ok > 0 ? (on ? "נוסף למועדפים" : "הוסר מהמועדפים") : "לא ניתן לשנות");
+                refresh();
+            });
+        }
+        dlg.show();
     }
 
     // ================================================================ list rows
@@ -393,7 +536,7 @@ public class MainActivity extends Activity {
                 lp.setMarginStart(dp(2));
                 h.badges.addView(b, lp);
             }
-            h.name.setText(c.name);
+            h.name.setText(c.starred ? "★ " + c.name : c.name);
             StringBuilder d = new StringBuilder();
             if (prefs.getBoolean("show_phone", true) && !c.phones.isEmpty()) d.append(android.text.TextUtils.join(" · ", c.phones));
             if (prefs.getBoolean("show_email", false) && !c.emails.isEmpty()) sep(d).append(android.text.TextUtils.join(" · ", c.emails));
@@ -657,22 +800,100 @@ public class MainActivity extends Activity {
 
     // ================================================================ export / import
 
+    /** Export any type (or the selected rows) to any file type. */
     private void startExport() {
         List<Contact> sel = selectedOrShown();
-        if (sel.isEmpty()) sel = new ArrayList<>(shown);
-        if (sel.isEmpty()) { toast("אין מה לייצא."); return; }
-        final List<Contact> list = sel;
-        String what = selected.isEmpty() ? "כל המוצגים" : "הנבחרים";
-        new AlertDialog.Builder(this).setTitle("ייצוא " + list.size() + " (" + what + ")")
-                .setItems(new String[]{"קובץ vCard (‎.vcf‎) – לטלפונים ולגוגל", "קובץ CSV – לאקסל"}, (d, w) -> {
-                    pendingExport = list;
-                    pendingCsv = w == 1;
-                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType(pendingCsv ? "text/csv" : "text/x-vcard");
-                    i.putExtra(Intent.EXTRA_TITLE, "contacts_" + stamp() + (pendingCsv ? ".csv" : ".vcf"));
-                    startActivityForResult(i, REQ_EXPORT);
+        if (!sel.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("מה לייצא?")
+                    .setItems(new String[]{"את " + sel.size() + " הנבחרים", "לפי סוגים (סים, מכשיר, גוגל…)"}, (d, w) -> {
+                        if (w == 0) {
+                            List<List<Contact>> g = new ArrayList<>(); g.add(sel);
+                            List<String> n = new ArrayList<>(); n.add("נבחרים");
+                            chooseFormat(g, n, false);
+                        } else chooseSourcesForExport();
+                    }).show();
+        } else chooseSourcesForExport();
+    }
+
+    private void chooseSourcesForExport() {
+        List<Source> srcs = allSources();
+        if (srcs.isEmpty()) { toast("אין מה לייצא."); return; }
+        String[] names = new String[srcs.size()];
+        boolean[] checked = new boolean[srcs.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = srcs.get(i).label + " (" + srcs.get(i).count + ")";
+            checked[i] = !hidden.contains(srcs.get(i).key);
+        }
+        new AlertDialog.Builder(this).setTitle("אילו סוגים לייצא?")
+                .setMultiChoiceItems(names, checked, (d, w, on) -> checked[w] = on)
+                .setPositiveButton("המשך", (d, w) -> {
+                    List<List<Contact>> groups = new ArrayList<>();
+                    List<String> gNames = new ArrayList<>();
+                    for (int i = 0; i < srcs.size(); i++) {
+                        if (!checked[i]) continue;
+                        List<Contact> l = new ArrayList<>();
+                        for (Contact c : allContacts()) if (c.sourceKey.equals(srcs.get(i).key) && (!favOnly || c.starred)) l.add(c);
+                        if (l.isEmpty()) continue;
+                        groups.add(l);
+                        gNames.add(srcs.get(i).label);
+                    }
+                    if (groups.isEmpty()) { toast("לא נבחר אף סוג עם אנשי קשר."); return; }
+                    chooseFormat(groups, gNames, groups.size() > 1);
+                })
+                .setNegativeButton("ביטול", null).show();
+    }
+
+    private void chooseFormat(List<List<Contact>> groups, List<String> gNames, boolean askSplit) {
+        int total = 0;
+        for (List<Contact> g : groups) total += g.size();
+        final int t = total;
+        new AlertDialog.Builder(this).setTitle("לאיזה סוג קובץ? (" + total + " אנשי קשר)")
+                .setItems(Exporter.NAMES, (d, w) -> {
+                    pendingFormat = Exporter.IDS[w];
+                    if (!askSplit) { exportOneFile(groups, gNames); return; }
+                    new AlertDialog.Builder(this).setTitle(groups.size() + " סוגים נבחרו")
+                            .setItems(new String[]{"קובץ אחד לכולם", "קובץ נפרד לכל סוג (בוחרים תיקייה)"}, (d2, w2) -> {
+                                if (w2 == 0) exportOneFile(groups, gNames);
+                                else {
+                                    pendingGroups = groups;
+                                    pendingNames = gNames;
+                                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_EXPORT_TREE);
+                                }
+                            }).show();
                 }).show();
+    }
+
+    private void exportOneFile(List<List<Contact>> groups, List<String> gNames) {
+        List<Contact> all = new ArrayList<>();
+        for (List<Contact> g : groups) all.addAll(g);
+        pendingExport = all;
+        int fi = Exporter.index(pendingFormat);
+        String base = gNames.size() == 1 ? safeName(gNames.get(0)) : "אנשי_קשר";
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(Exporter.MIME[fi]);
+        i.putExtra(Intent.EXTRA_TITLE, base + "_" + stamp() + Exporter.EXT[fi]);
+        startActivityForResult(i, REQ_EXPORT);
+    }
+
+    private static String safeName(String s) { return s.replaceAll("[\\\\/:*?\"<>|#]", "_").replace(' ', '_'); }
+
+    private byte[] render(String format, List<Contact> list, String title) throws Exception {
+        List<Contact> flat = new ArrayList<>();
+        for (Contact c : list) {
+            if (c.members == null) { flat.add(c); continue; }
+            Contact m = c.copy();
+            for (Contact x : c.members) m.absorb(x);
+            flat.add(m);
+        }
+        if (format.equals("pdf")) return PdfMaker.make(flat, sourceLabels(), title);
+        return Exporter.render(format, flat, sourceLabels(), prefs.getInt("sim_len", 14));
+    }
+
+    private void writeBytes(Uri uri, byte[] bytes) throws Exception {
+        OutputStream os = getContentResolver().openOutputStream(uri, "wt");
+        if (os == null) throw new Exception("לא ניתן לכתוב לקובץ");
+        try { os.write(bytes); } finally { os.close(); }
     }
 
     /** One file holding every contact that lives only on this phone: device storage and SIM. */
@@ -718,9 +939,20 @@ public class MainActivity extends Activity {
         Uri uri = intent.getData();
         try {
             if (req == REQ_EXPORT && pendingExport != null) {
-                String text = pendingCsv ? Files.toCsv(pendingExport, sourceLabels()) : Files.toVcf(pendingExport, sourceLabels());
-                write(uri, text);
+                writeBytes(uri, render(pendingFormat, pendingExport, "אנשי קשר"));
                 toast("נשמרו " + pendingExport.size() + " אנשי קשר.");
+            } else if (req == REQ_EXPORT_TREE && pendingGroups != null) {
+                ContentResolver cr = getContentResolver();
+                Uri parent = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri));
+                int fi = Exporter.index(pendingFormat), files = 0;
+                for (int g = 0; g < pendingGroups.size(); g++) {
+                    Uri f = DocumentsContract.createDocument(cr, parent, Exporter.MIME[fi],
+                            safeName(pendingNames.get(g)) + "_" + stamp() + Exporter.EXT[fi]);
+                    if (f == null) continue;
+                    writeBytes(f, render(pendingFormat, pendingGroups.get(g), pendingNames.get(g)));
+                    files++;
+                }
+                toast("נוצרו " + files + " קבצים, קובץ לכל סוג.");
             } else if (req == REQ_DEVICE_BACKUP && pendingExport != null) {
                 write(uri, Files.toVcf(pendingExport, sourceLabels()));
                 new AlertDialog.Builder(this).setTitle("הגיבוי נשמר")

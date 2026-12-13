@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,7 +14,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - run: gradle assembleDebug --no-daemon
+      - run: cp app/build/outputs/apk/debug/app-debug.apk ContactsManager.apk
       - uses: actions/upload-artifact@v4
         with:
           name: ContactsManager-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ContactsManager.apk
+      - name: Publish download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest ContactsManager.apk --title "הגרסה האחרונה" --notes "קובץ ההתקנה: ContactsManager.apk" --latest

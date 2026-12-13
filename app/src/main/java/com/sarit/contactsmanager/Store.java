@@ -60,7 +60,7 @@ public class Store {
         Map<Long, Contact> byRaw = new LinkedHashMap<>();
 
         Cursor c = cr.query(RawContacts.CONTENT_URI,
-                new String[]{RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME},
+                new String[]{RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME, RawContacts.STARRED},
                 RawContacts.DELETED + "=0", null, null);
         if (c != null) {
             try {
@@ -69,6 +69,7 @@ public class Store {
                     ct.rawId = c.getLong(0);
                     ct.accountType = c.getString(1);
                     ct.accountName = c.getString(2);
+                    ct.starred = c.getInt(3) != 0;
                     ct.uid = "R" + ct.rawId;
                     ct.sourceKey = sourceFor(sources, ct.accountType, ct.accountName).key;
                     byRaw.put(ct.rawId, ct);
@@ -215,6 +216,15 @@ public class Store {
 
     // ---------------------------------------------------------------- writing
 
+    /** Marks or unmarks a contact as favorite. */
+    public static boolean setStarred(ContentResolver cr, long rawId, boolean on) {
+        try {
+            ContentValues v = new ContentValues();
+            v.put(RawContacts.STARRED, on ? 1 : 0);
+            return cr.update(android.content.ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId), v, null, null) > 0;
+        } catch (Exception e) { return false; }
+    }
+
     /** Labels (groups) of one account, as {id, title}. */
     public static List<String[]> groupsFor(ContentResolver cr, Source target) {
         List<String[]> out = new ArrayList<>();
@@ -269,6 +279,10 @@ public class Store {
         ops.add(ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
                 .withValue(RawContacts.ACCOUNT_TYPE, target.accountType)
                 .withValue(RawContacts.ACCOUNT_NAME, target.accountName).build());
+        if (c.starred) ops.set(0, ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
+                .withValue(RawContacts.ACCOUNT_TYPE, target.accountType)
+                .withValue(RawContacts.ACCOUNT_NAME, target.accountName)
+                .withValue(RawContacts.STARRED, 1).build());
         ops.add(data(StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME, c.name).build());
         for (String p : c.phones)
             ops.add(data(Phone.CONTENT_ITEM_TYPE).withValue(Phone.NUMBER, p)

@@ -18,6 +18,7 @@ public class Contact {
     public Set<String> groups = new LinkedHashSet<>();
     /** Source name written in a backup file (X-SOURCE), used to split a restored backup. */
     public String origin = "";
+    public boolean starred;
     /** In merged view: the original contacts this row stands for. */
     public List<Contact> members;
 
@@ -59,6 +60,7 @@ public class Contact {
         c.org = org; c.title = title; c.address = address; c.note = note;
         c.groups = new LinkedHashSet<>(groups);
         c.origin = origin;
+        c.starred = starred;
         return c;
     }
 
@@ -76,5 +78,6 @@ public class Contact {
         if (address.isEmpty()) address = o.address;
         if (note.isEmpty()) note = o.note;
         groups.addAll(o.groups);
+        starred |= o.starred;
     }
 }

@@ -6,8 +6,19 @@ android {
         applicationId 'com.sarit.contactsmanager'
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 3
+        versionName '1.2'
+    }
+    signingConfigs {
+        fixed {
+            storeFile file('signing.keystore')
+            storePassword 'contacts123'
+            keyAlias 'contacts'
+            keyPassword 'contacts123'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.fixed }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

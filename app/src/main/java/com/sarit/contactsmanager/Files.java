@@ -29,6 +29,7 @@ public class Files {
                 for (String s : c.groups) { if (g.length() > 0) g.append(','); g.append(s.replace(",", " ")); }
                 b.append("CATEGORIES:").append(g).append("\r\n");
             }
+            if (c.starred) b.append("X-STARRED:1\r\n");
             String src = sourceLabels == null ? null : sourceLabels.get(c.sourceKey);
             if (src != null) b.append("X-SOURCE:").append(esc(src)).append("\r\n");
             b.append("END:VCARD\r\n");
@@ -118,6 +119,7 @@ public class Files {
                 }
                 case "NOTE": c.note = unesc(value).trim(); break;
                 case "X-SOURCE": c.origin = unesc(value).trim(); break;
+                case "X-STARRED": c.starred = value.trim().equals("1"); break;
                 case "CATEGORIES":
                     for (String g : value.split(",")) if (!g.trim().isEmpty()) c.groups.add(unesc(g).trim());
                     break;
