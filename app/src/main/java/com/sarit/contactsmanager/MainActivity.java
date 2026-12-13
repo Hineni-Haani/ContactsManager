@@ -55,7 +55,7 @@ import java.util.Map;
 import java.util.Set;
 
 public class MainActivity extends Activity {
-    private static final int REQ_PERM = 1, REQ_EXPORT = 2, REQ_IMPORT = 3, REQ_BACKUP = 4;
+    private static final int REQ_PERM = 1, REQ_EXPORT = 2, REQ_IMPORT = 3, REQ_BACKUP = 4, REQ_DEVICE_BACKUP = 5;
 
     private Store.Result data = new Store.Result();
     private final List<Source> fileSources = new ArrayList<>();
@@ -148,6 +148,7 @@ public class MainActivity extends Activity {
         HorizontalScrollView bs = new HorizontalScrollView(this);
         LinearLayout buttons = new LinearLayout(this);
         buttons.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        addButton(buttons, "גיבוי סים ומכשיר", v -> startDeviceBackup());
         addButton(buttons, "בחר הכל", v -> { for (Contact c : shown) selected.add(c.uid); refresh(); });
         addButton(buttons, "נקה בחירה", v -> { selected.clear(); refresh(); });
         addButton(buttons, "העתק אל…", v -> startCopy());
@@ -471,7 +472,10 @@ public class MainActivity extends Activity {
         String[] names = new String[targets.size()];
         for (int i = 0; i < names.length; i++) names[i] = targets.get(i).label;
         new AlertDialog.Builder(this).setTitle("להעתיק " + sel.size() + " אנשי קשר אל:")
-                .setItems(names, (d, w) -> preview(sel, targets.get(w)))
+                .setItems(names, (d, w) -> {
+                    Source t = targets.get(w);
+                    if (t.category == Source.GOOGLE) chooseLabel(sel, t); else preview(sel, t, null);
+                })
                 .setNegativeButton("ביטול", null).show();
     }
 
@@ -545,10 +549,37 @@ public class MainActivity extends Activity {
         return b.toString();
     }
 
-    private void preview(List<Contact> sel, Source target) {
+    /** For Google: pick an existing label, a new one, or none. */
+    private void chooseLabel(List<Contact> sel, Source target) {
+        List<String[]> groups = Store.groupsFor(getContentResolver(), target);
+        String[] items = new String[groups.size() + 2];
+        items[0] = "בלי תווית";
+        items[1] = "תווית חדשה…";
+        for (int i = 0; i < groups.size(); i++) items[i + 2] = groups.get(i)[1];
+        new AlertDialog.Builder(this).setTitle("לאיזו תווית בגוגל?")
+                .setItems(items, (d, w) -> {
+                    if (w == 0) preview(sel, target, null);
+                    else if (w > 1) preview(sel, target, items[w]);
+                    else {
+                        EditText et = new EditText(this);
+                        et.setText("מהטלפון " + new SimpleDateFormat("dd.MM.yyyy", Locale.US).format(new java.util.Date()));
+                        et.setSelectAllOnFocus(true);
+                        new AlertDialog.Builder(this).setTitle("שם התווית החדשה").setView(et)
+                                .setPositiveButton("המשך", (d2, w2) -> {
+                                    String t = et.getText().toString().trim();
+                                    preview(sel, target, t.isEmpty() ? null : t);
+                                })
+                                .setNegativeButton("ביטול", null).show();
+                    }
+                })
+                .setNegativeButton("ביטול", null).show();
+    }
+
+    private void preview(List<Contact> sel, Source target, String labelTitle) {
         Plan p = plan(sel, target);
         StringBuilder m = new StringBuilder();
         m.append("יעד: ").append(target.label).append("\n");
+        if (labelTitle != null) m.append("תווית: ").append(labelTitle).append("\n");
         m.append("ייווצרו: ").append(p.items.size()).append(" רשומות\n");
         if (p.dup > 0) m.append("ידולגו כי כבר קיימים ביעד: ").append(p.dup).append("\n");
         if (p.sameSource > 0) m.append("ידולגו כי הם כבר ביעד הזה: ").append(p.sameSource).append("\n");
@@ -566,18 +597,23 @@ public class MainActivity extends Activity {
         m.append("\nאפשר לבטל אחר כך דרך התפריט ← ביטול הפעולה האחרונה.");
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("תצוגה מקדימה").setMessage(m.toString())
                 .setNegativeButton("ביטול", null);
-        if (!p.items.isEmpty()) b.setPositiveButton("בצע", (d, w) -> execute(p.items, target));
+        if (!p.items.isEmpty()) b.setPositiveButton("בצע", (d, w) -> execute(p.items, target, labelTitle));
         b.show();
     }
 
-    private void execute(List<Contact> items, Source target) {
+    private void execute(List<Contact> items, Source target, String labelTitle) {
         AlertDialog progress = new AlertDialog.Builder(this).setTitle("מעתיק…").setMessage("0 / " + items.size()).setCancelable(false).show();
         new Thread(() -> {
             List<Store.UndoItem> done = new ArrayList<>();
             int fail = 0;
             String firstError = null;
+            long groupId = -1;
+            if (labelTitle != null) {
+                try { groupId = Store.ensureGroup(getContentResolver(), target, labelTitle); }
+                catch (Exception e) { firstError = "התווית לא נוצרה, אנשי הקשר הועתקו בלי תווית"; }
+            }
             for (int i = 0; i < items.size(); i++) {
-                try { done.add(Store.insert(this, target, items.get(i))); }
+                try { done.add(Store.insert(this, target, items.get(i), groupId)); }
                 catch (Exception e) { fail++; if (firstError == null) firstError = e.getMessage(); }
                 final int n = i + 1;
                 if (n % 10 == 0 || n == items.size()) runOnUiThread(() -> progress.setMessage(n + " / " + items.size()));
@@ -588,8 +624,10 @@ public class MainActivity extends Activity {
                 progress.dismiss();
                 lastOp.clear();
                 lastOp.addAll(done);
-                lastOpText = "העתקה של " + done.size() + " רשומות אל " + target.label;
-                String msg = "הועתקו " + done.size() + " רשומות אל " + target.label + ".";
+                String where = target.label + (labelTitle != null ? ", תווית \"" + labelTitle + "\"" : "");
+                lastOpText = "העתקה של " + done.size() + " רשומות אל " + where;
+                String msg = "הועתקו " + done.size() + " רשומות אל " + where + ".";
+                if (f == 0 && err != null) msg += "\n" + err;
                 if (f > 0) msg += "\nנכשלו " + f + ". " + (err == null ? "" : "\n" + err)
                         + (target.category == Source.SIM ? "\nייתכן שהסים מלא או שהמכשיר חוסם כתיבה לסים." : "");
                 new AlertDialog.Builder(this).setMessage(msg).setPositiveButton("אישור", null).show();
@@ -637,6 +675,33 @@ public class MainActivity extends Activity {
                 }).show();
     }
 
+    /** One file holding every contact that lives only on this phone: device storage and SIM. */
+    private void startDeviceBackup() {
+        List<Contact> list = new ArrayList<>();
+        int sim = 0, phone = 0;
+        for (Contact c : data.contacts) {
+            Source s = sourceByKey.get(c.sourceKey);
+            if (s == null) continue;
+            if (s.category == Source.SIM) { list.add(c); sim++; }
+            else if (s.category == Source.PHONE) { list.add(c); phone++; }
+        }
+        if (list.isEmpty()) { toast("לא נמצאו אנשי קשר בסים או בזיכרון המכשיר."); return; }
+        pendingExport = list;
+        pendingCsv = false;
+        new AlertDialog.Builder(this).setTitle("גיבוי סים ומכשיר")
+                .setMessage("יישמרו " + list.size() + " אנשי קשר בקובץ אחד:\n• מהסים: " + sim + "\n• מזיכרון המכשיר: " + phone
+                        + "\n\nבחרי מקום שמור מחוץ לטלפון, למשל גוגל דרייב, או העבירי את הקובץ למחשב."
+                        + "\nבקובץ מסומן לכל איש קשר מאיפה הגיע, כך שבשחזור אפשר להחזיר כל אחד למקומו.")
+                .setPositiveButton("בחירת מקום שמירה", (d, w) -> {
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("text/x-vcard");
+                    i.putExtra(Intent.EXTRA_TITLE, "גיבוי_סים_ומכשיר_" + stamp() + ".vcf");
+                    startActivityForResult(i, REQ_DEVICE_BACKUP);
+                })
+                .setNegativeButton("ביטול", null).show();
+    }
+
     private void startImport() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -656,6 +721,12 @@ public class MainActivity extends Activity {
                 String text = pendingCsv ? Files.toCsv(pendingExport, sourceLabels()) : Files.toVcf(pendingExport, sourceLabels());
                 write(uri, text);
                 toast("נשמרו " + pendingExport.size() + " אנשי קשר.");
+            } else if (req == REQ_DEVICE_BACKUP && pendingExport != null) {
+                write(uri, Files.toVcf(pendingExport, sourceLabels()));
+                new AlertDialog.Builder(this).setTitle("הגיבוי נשמר")
+                        .setMessage("נשמרו " + pendingExport.size() + " אנשי קשר.\n\nלשחזור: ייבוא קובץ ← בוחרים את קובץ הגיבוי. "
+                                + "הסים והמכשיר יופיעו כשני מקורות נפרדים, ומהם מעתיקים בחזרה לכל יעד, כולל לחשבון גוגל.")
+                        .setPositiveButton("אישור", null).show();
             } else if (req == REQ_IMPORT) {
                 importFile(uri);
             } else if (req == REQ_BACKUP) {
@@ -692,18 +763,34 @@ public class MainActivity extends Activity {
         String name = "קובץ";
         Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null);
         if (c != null) { try { if (c.moveToFirst() && c.getString(0) != null) name = c.getString(0); } finally { c.close(); } }
-        Source s = new Source(Source.FILE, null, null, "קובץ: " + name + " #" + (fileSources.size() + 1));
-        s.count = list.size();
-        for (int i = 0; i < list.size(); i++) {
-            list.get(i).sourceKey = s.key;
-            list.get(i).uid = "F" + fileSources.size() + "_" + i;
+        // a backup made by this app records where each contact came from: restore them as separate sources
+        Map<String, List<Contact>> byOrigin = new LinkedHashMap<>();
+        for (Contact ct : list) {
+            String o = ct.origin == null ? "" : ct.origin;
+            List<Contact> l = byOrigin.get(o);
+            if (l == null) { l = new ArrayList<>(); byOrigin.put(o, l); }
+            l.add(ct);
         }
-        fileSources.add(s);
-        fileContacts.addAll(list);
+        int fileNo = fileSources.size() + 1;
+        StringBuilder names = new StringBuilder();
+        int part = 0;
+        for (Map.Entry<String, List<Contact>> e : byOrigin.entrySet()) {
+            String lbl = "קובץ " + fileNo + ": " + name + (e.getKey().isEmpty() ? "" : " ← " + e.getKey());
+            Source s = new Source(Source.FILE, null, null, lbl);
+            s.count = e.getValue().size();
+            for (int i = 0; i < e.getValue().size(); i++) {
+                e.getValue().get(i).sourceKey = s.key;
+                e.getValue().get(i).uid = "F" + fileNo + "_" + part + "_" + i;
+            }
+            part++;
+            fileSources.add(s);
+            fileContacts.addAll(e.getValue());
+            names.append("• ").append(lbl).append(" (").append(s.count).append(")\n");
+        }
         rebuildSources();
         new AlertDialog.Builder(this).setTitle("הקובץ נטען")
-                .setMessage("נמצאו " + list.size() + " אנשי קשר. הם מופיעים עכשיו כמקור נפרד בשם\n" + s.label
-                        + "\n\nאפשר לסנן, לבחור ולהעתיק אותם לכל יעד: טלפון, סים או גוגל.")
+                .setMessage("נמצאו " + list.size() + " אנשי קשר. הם מופיעים עכשיו כמקורות:\n" + names
+                        + "\nאפשר לסנן, לבחור ולהעתיק אותם לכל יעד: טלפון, סים או גוגל (גם לתווית מסוימת).")
                 .setPositiveButton("אישור", null).show();
     }
 

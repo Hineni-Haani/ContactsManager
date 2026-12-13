@@ -215,21 +215,56 @@ public class Store {
 
     // ---------------------------------------------------------------- writing
 
+    /** Labels (groups) of one account, as {id, title}. */
+    public static List<String[]> groupsFor(ContentResolver cr, Source target) {
+        List<String[]> out = new ArrayList<>();
+        Cursor g = null;
+        try {
+            g = cr.query(Groups.CONTENT_URI, new String[]{Groups._ID, Groups.TITLE},
+                    Groups.DELETED + "=0 AND " + Groups.ACCOUNT_TYPE + "=? AND " + Groups.ACCOUNT_NAME + "=?",
+                    new String[]{target.accountType, target.accountName}, Groups.TITLE);
+            if (g != null) while (g.moveToNext()) {
+                String t = g.getString(1);
+                if (t == null || t.startsWith("System Group") || t.equals("My Contacts") || t.equals("Starred in Android")) continue;
+                out.add(new String[]{String.valueOf(g.getLong(0)), t});
+            }
+        } catch (Exception ignored) {
+        } finally { if (g != null) g.close(); }
+        return out;
+    }
+
+    /** Finds a label by name in the account, or creates it. */
+    public static long ensureGroup(ContentResolver cr, Source target, String title) throws Exception {
+        for (String[] g : groupsFor(cr, target)) if (g[1].equals(title)) return Long.parseLong(g[0]);
+        ContentValues v = new ContentValues();
+        v.put(Groups.TITLE, title);
+        v.put(Groups.ACCOUNT_TYPE, target.accountType);
+        v.put(Groups.ACCOUNT_NAME, target.accountName);
+        v.put(Groups.GROUP_VISIBLE, 1);
+        Uri u = cr.insert(Groups.CONTENT_URI, v);
+        if (u == null) throw new Exception("לא ניתן ליצור את התווית");
+        return android.content.ContentUris.parseId(u);
+    }
+
     public static UndoItem insert(Context ctx, Source target, Contact c) throws Exception {
+        return insert(ctx, target, c, -1);
+    }
+
+    public static UndoItem insert(Context ctx, Source target, Contact c, long groupId) throws Exception {
         if (target.category == Source.SIM) {
             String num = c.phones.isEmpty() ? "" : c.phones.get(0);
             try {
                 return insertSim(ctx.getContentResolver(), c.name, num);
             } catch (Exception e) {
                 // Some phones keep the SIM as a normal account and sync it themselves.
-                if (target.accountType != null) return insertRaw(ctx.getContentResolver(), target, c);
+                if (target.accountType != null) return insertRaw(ctx.getContentResolver(), target, c, groupId);
                 throw e;
             }
         }
-        return insertRaw(ctx.getContentResolver(), target, c);
+        return insertRaw(ctx.getContentResolver(), target, c, groupId);
     }
 
-    private static UndoItem insertRaw(ContentResolver cr, Source target, Contact c) throws Exception {
+    private static UndoItem insertRaw(ContentResolver cr, Source target, Contact c, long groupId) throws Exception {
         ArrayList<ContentProviderOperation> ops = new ArrayList<>();
         ops.add(ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
                 .withValue(RawContacts.ACCOUNT_TYPE, target.accountType)
@@ -249,6 +284,8 @@ public class Store {
                     .withValue(StructuredPostal.TYPE, StructuredPostal.TYPE_HOME).build());
         if (!c.note.isEmpty())
             ops.add(data(Note.CONTENT_ITEM_TYPE).withValue(Note.NOTE, c.note).build());
+        if (groupId >= 0)
+            ops.add(data(GroupMembership.CONTENT_ITEM_TYPE).withValue(GroupMembership.GROUP_ROW_ID, groupId).build());
         ContentProviderResult[] res = cr.applyBatch(ContactsContract.AUTHORITY, ops);
         UndoItem u = new UndoItem();
         u.kind = UndoItem.RAW;

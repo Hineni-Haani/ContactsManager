@@ -117,6 +117,7 @@ public class Files {
                     break;
                 }
                 case "NOTE": c.note = unesc(value).trim(); break;
+                case "X-SOURCE": c.origin = unesc(value).trim(); break;
                 case "CATEGORIES":
                     for (String g : value.split(",")) if (!g.trim().isEmpty()) c.groups.add(unesc(g).trim());
                     break;

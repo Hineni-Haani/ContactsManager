@@ -16,6 +16,8 @@ public class Contact {
     public List<String> emails = new ArrayList<>();
     public String org = "", title = "", address = "", note = "";
     public Set<String> groups = new LinkedHashSet<>();
+    /** Source name written in a backup file (X-SOURCE), used to split a restored backup. */
+    public String origin = "";
     /** In merged view: the original contacts this row stands for. */
     public List<Contact> members;
 
@@ -56,6 +58,7 @@ public class Contact {
         c.phones = new ArrayList<>(phones); c.emails = new ArrayList<>(emails);
         c.org = org; c.title = title; c.address = address; c.note = note;
         c.groups = new LinkedHashSet<>(groups);
+        c.origin = origin;
         return c;
     }
 
