@@ -24,4 +24,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest ContactsManager.apk --title "הגרסה האחרונה" --notes "קובץ ההתקנה: ContactsManager.apk" --latest
+          cp pc/ContactsManager.html ContactsManager-PC.html
+          gh release create latest ContactsManager.apk ContactsManager-PC.html --title "הגרסה האחרונה" --notes "לטלפון: ContactsManager.apk · למחשב: ContactsManager-PC.html" --latest

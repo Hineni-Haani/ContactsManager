@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ניהול אנשי קשר</title>
+<style>
+  :root { --b:#d9dde3; --bg:#f6f7f9; --tx:#1d2330; --mut:#677083; --acc:#1f5fbf; --star:#e0a100; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", Arial, sans-serif; color:var(--tx); background:var(--bg); font-size:14px; }
+  header { background:#fff; border-bottom:1px solid var(--b); padding:10px 18px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .hint { color:var(--mut); font-size:13px; }
+  main { display:grid; grid-template-columns: 300px 1fr; gap:14px; padding:14px; height: calc(100vh - 54px); }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; height:auto; } }
+  aside, section { background:#fff; border:1px solid var(--b); border-radius:8px; overflow:auto; }
+  aside { padding:12px; }
+  h2 { font-size:14px; margin:16px 0 8px; }
+  h2:first-child { margin-top:0; }
+  button, select, input[type=text], input[type=number] { font:inherit; border:1px solid var(--b); border-radius:6px; padding:6px 10px; background:#fff; color:inherit; }
+  button { cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .src { display:flex; align-items:center; gap:6px; padding:5px 4px; border-radius:6px; }
+  .src:hover { background:var(--bg); }
+  .src .lbl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:150px; }
+  .src .n { color:var(--mut); margin-inline-start:auto; font-size:12px; }
+  .src .x { border:0; padding:0 4px; color:var(--mut); background:none; }
+  .badge { color:#fff; font-size:11px; font-weight:700; padding:1px 6px; border-radius:4px; white-space:nowrap; }
+  .c-phone{background:#1565C0}.c-sim{background:#EF6C00}.c-google{background:#2E7D32}.c-other{background:#6A1B9A}.c-file{background:#546E7A}
+  .drop { border:2px dashed var(--b); border-radius:8px; padding:14px; text-align:center; color:var(--mut); cursor:pointer; }
+  .drop.over { border-color:var(--acc); color:var(--acc); }
+  .stack { display:flex; flex-direction:column; gap:6px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  section { display:flex; flex-direction:column; }
+  .toolbar { position:sticky; top:0; background:#fff; border-bottom:1px solid var(--b); padding:10px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; z-index:2; }
+  .toolbar input[type=text] { min-width:200px; flex:1; }
+  .status { color:var(--mut); padding:6px 12px; font-size:13px; border-bottom:1px solid var(--b); display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+  table { border-collapse:collapse; width:100%; }
+  td, th { padding:7px 10px; border-bottom:1px solid #eef0f3; text-align:right; vertical-align:top; }
+  th { background:#fafbfc; font-weight:600; position:sticky; top:0; }
+  tr.sel td { background:#eaf1fc; }
+  tbody tr { cursor:pointer; }
+  .name { font-weight:600; }
+  .det { color:var(--mut); font-size:13px; white-space:pre-line; }
+  .badges { display:flex; gap:3px; flex-wrap:wrap; }
+  .star { border:0; background:none; font-size:18px; padding:0 2px; color:#c8ccd3; cursor:pointer; }
+  .star.on { color:var(--star); }
+  dialog { border:1px solid var(--b); border-radius:10px; padding:0; max-width:560px; width:92vw; }
+  dialog .body { padding:16px 18px; max-height:65vh; overflow:auto; }
+  dialog .foot { padding:10px 18px; border-top:1px solid var(--b); display:flex; gap:8px; }
+  dialog h3 { margin:0 0 10px; }
+  .muted { color:var(--mut); }
+  ul.sample { margin:6px 0; padding-inline-start:18px; }
+  .empty { padding:40px; text-align:center; color:var(--mut); }
+  .choice { display:flex; align-items:center; gap:6px; padding:6px; border-radius:6px; cursor:pointer; }
+  .choice:hover { background:var(--bg); }
+</style>
+</head>
+<body>
+<header>
+  <h1>ניהול אנשי קשר</h1>
+  <span class="hint">פותחים קבצי אנשי קשר (מהטלפון, מהסים, מגוגל), בוחרים מה להציג, מעתיקים מכל סוג לכל סוג ומייצאים לכל סוג קובץ. הכול נשאר במחשב שלך ונשמר לפעם הבאה.</span>
+</header>
+<main>
+  <aside>
+    <h2>סוגים (מקורות)</h2>
+    <div id="sources" class="stack"></div>
+
+    <h2>הוספה</h2>
+    <div id="drop" class="drop">גררי לכאן קבצי ‎.vcf‎ או ‎.csv‎<br>או לחצי לבחירה</div>
+    <input id="file" type="file" multiple accept=".vcf,.csv,.txt,text/vcard,text/csv" hidden>
+    <div class="stack" style="margin-top:8px">
+      <button id="newList">רשימה ריקה חדשה</button>
+    </div>
+
+    <h2>תווית</h2>
+    <select id="label" style="width:100%"></select>
+
+    <h2>הגדרות סים</h2>
+    <div class="stack">
+      <label>אורך שם מרבי: <input type="number" id="simLen" value="14" min="4" max="40" style="width:70px"></label>
+      <label><input type="checkbox" id="simAll"> איש קשר עם כמה מספרים: כל מספר כרשומה נפרדת</label>
+    </div>
+
+    <h2>שמירה</h2>
+    <div class="stack">
+      <span class="muted">הרשימות והבחירות נשמרות בדפדפן הזה ויופיעו כשתפתחי שוב את הקובץ.</span>
+      <button id="clearAll">ניקוי כל הנתונים השמורים</button>
+    </div>
+  </aside>
+
+  <section>
+    <div class="toolbar">
+      <button id="display" class="primary">מה להציג</button>
+      <button id="copyFT" class="primary">העתק מ… אל…</button>
+      <button id="export" class="primary">ייצוא לקובץ</button>
+      <button id="copy">העתק נבחרים אל…</button>
+      <button id="favSel">★ סמן נבחרים כמועדפים</button>
+      <button id="selAll">בחר הכל</button>
+      <button id="selNone">נקה בחירה</button>
+      <button id="del">מחק נבחרים</button>
+      <button id="undo">ביטול פעולה אחרונה</button>
+      <input type="text" id="search" placeholder="חיפוש לפי שם, מספר או דוא&quot;ל">
+    </div>
+    <div class="status">
+      <span id="status"></span>
+      <label><input type="checkbox" id="favOnly"> ★ מועדפים בלבד</label>
+      <label><input type="checkbox" id="merge"> איחוד כפולים</label>
+    </div>
+    <div id="tableWrap"></div>
+  </section>
+</main>
+
+<dialog id="dlg"><div class="body" id="dlgBody"></div><div class="foot" id="dlgFoot"></div></dialog>
+
+<script>
+"use strict";
+// ================================================================ state
+const CAT = { phone:["טלפון (מכשיר)","טל","c-phone"], sim:["סים","SIM","c-sim"], google:["גוגל","G","c-google"], other:["אחר","אחר","c-other"], file:["קובץ","קובץ","c-file"] };
+let S = { sources: [], contacts: [], hidden: [], favOnly: false, merge: false, fields: ["phone"], simLen: 14, simAll: false, seq: 1 };
+let selected = new Set(), shown = [], undoStack = [];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const digits = p => String(p||"").replace(/\D/g, "");
+const phoneKey = p => { const d = digits(p); return d.length > 9 ? d.slice(-9) : d; };
+const normName = n => String(n||"").trim().replace(/\s+/g," ").toLowerCase();
+const dupKey = c => c.phones.length && phoneKey(c.phones[0]) ? "P"+phoneKey(c.phones[0]) : c.emails.length ? "E"+c.emails[0].toLowerCase() : "N"+normName(c.name);
+const blank = () => ({ uid:"", src:"", name:"", phones:[], emails:[], org:"", title:"", address:"", note:"", groups:[], starred:false, origin:"" });
+const clone = c => { const x = {...c, phones:[...c.phones], emails:[...c.emails], groups:[...c.groups]}; delete x.members; return x; };
+const srcById = id => S.sources.find(s => s.id === id);
+const nextId = p => p + (S.seq++);
+
+function save() {
+  S.simLen = Math.max(4, +$("simLen").value || 14); S.simAll = $("simAll").checked;
+  try { localStorage.setItem("contactsManager", JSON.stringify(S)); } catch (e) { /* storage full or blocked: keep working */ }
+}
+function load() {
+  try { const t = localStorage.getItem("contactsManager"); if (t) S = Object.assign(S, JSON.parse(t)); } catch {}
+  $("simLen").value = S.simLen; $("simAll").checked = S.simAll; $("favOnly").checked = S.favOnly; $("merge").checked = S.merge;
+}
+
+function absorb(a, b) {
+  if (!a.name) a.name = b.name;
+  const pk = new Set(a.phones.map(phoneKey)); b.phones.forEach(p => { if (!pk.has(phoneKey(p))) { pk.add(phoneKey(p)); a.phones.push(p); } });
+  const ek = new Set(a.emails.map(e=>e.toLowerCase())); b.emails.forEach(e => { if (!ek.has(e.toLowerCase())) { ek.add(e.toLowerCase()); a.emails.push(e); } });
+  for (const f of ["org","title","address","note"]) if (!a[f]) a[f] = b[f];
+  b.groups.forEach(g => { if (!a.groups.includes(g)) a.groups.push(g); });
+  a.starred = a.starred || b.starred;
+}
+const flatten = c => { const x = clone(c); (c.members || []).forEach(m => absorb(x, m)); return x; };
+
+// ================================================================ reading files
+function guessCat(name, text) {
+  const f = name.toLowerCase();
+  if (/sim|סים/.test(f)) return "sim";
+  if (/google|גוגל/.test(f) || /First Name.*Phone 1 - Value|Given Name/i.test(text.slice(0,3000))) return "google";
+  if (/phone|טלפון|device|מכשיר/.test(f)) return "phone";
+  return "file";
+}
+function catFromOrigin(o) {
+  if (/סים|sim/i.test(o)) return "sim";
+  if (/גוגל|google/i.test(o)) return "google";
+  if (/טלפון|מכשיר|phone/i.test(o)) return "phone";
+  return "other";
+}
+function decodeQP(s, charset) {
+  const bytes = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(s.substr(i+1,2))) { bytes.push(parseInt(s.substr(i+1,2),16)); i += 2; }
+    else bytes.push(s.charCodeAt(i) & 255);
+  }
+  try { return new TextDecoder(charset || "utf-8").decode(new Uint8Array(bytes)); } catch { return new TextDecoder().decode(new Uint8Array(bytes)); }
+}
+const unesc = s => s.replace(/\\(.)/g, (m, c) => c === "n" || c === "N" ? "\n" : c);
+function splitSemi(v) { const out = []; let cur = ""; for (let i=0;i<v.length;i++){ if (v[i]==="\\" && i+1<v.length){cur+=v[i]+v[++i];continue;} if (v[i]===";"){out.push(unesc(cur));cur="";} else cur+=v[i]; } out.push(unesc(cur)); return out; }
+
+function parseVcf(text) {
+  const raw = text.replace(/\r\n?/g, "\n").split("\n"), lines = [];
+  for (const l of raw) {
+    const prev = lines[lines.length-1];
+    if (prev !== undefined && /QUOTED-PRINTABLE/i.test(prev) && prev.endsWith("=")) { lines[lines.length-1] = prev.slice(0,-1) + l.trim(); continue; }
+    if (prev !== undefined && /^[ \t]/.test(l)) { lines[lines.length-1] = prev + l.slice(1); continue; }
+    lines.push(l);
+  }
+  const out = []; let c = null, nFallback = "";
+  for (const l of lines) {
+    const colon = l.indexOf(":"); if (colon < 0) continue;
+    const head = l.slice(0, colon).split(";"); let value = l.slice(colon+1);
+    let prop = head[0].toUpperCase(); if (prop.includes(".")) prop = prop.split(".").pop();
+    if (/QUOTED-PRINTABLE/i.test(head.join(";"))) { const m = /CHARSET=([^;:]+)/i.exec(head.join(";")); value = decodeQP(value, m && m[1]); }
+    if (prop === "BEGIN") { c = blank(); nFallback = ""; continue; }
+    if (!c) continue;
+    switch (prop) {
+      case "END":
+        if (!c.name) c.name = nFallback;
+        if (c.name || c.phones.length || c.emails.length) { if (!c.name) c.name = c.phones[0] || c.emails[0]; out.push(c); }
+        c = null; break;
+      case "FN": c.name = unesc(value).trim(); break;
+      case "N": { const n = splitSemi(value); nFallback = [n[3],n[1],n[2],n[0],n[4]].filter(x=>x&&x.trim()).map(x=>x.trim()).join(" "); break; }
+      case "TEL": { const v = unesc(value).trim(); if (v) c.phones.push(v); break; }
+      case "EMAIL": { const v = unesc(value).trim(); if (v) c.emails.push(v); break; }
+      case "ORG": c.org = splitSemi(value)[0].trim(); break;
+      case "TITLE": c.title = unesc(value).trim(); break;
+      case "ADR": if (!c.address) c.address = splitSemi(value).map(x=>x.trim()).filter(Boolean).join(", "); break;
+      case "NOTE": c.note = unesc(value).trim(); break;
+      case "CATEGORIES": value.split(",").map(x=>unesc(x).trim()).filter(Boolean).forEach(g => { if (/^starred$/i.test(g)) c.starred = true; else c.groups.push(g); }); break;
+      case "X-STARRED": c.starred = value.trim() === "1"; break;
+      case "X-SOURCE": c.origin = unesc(value).trim(); break;
+    }
+  }
+  return out;
+}
+
+function readCsv(text) {
+  const first = text.split("\n")[0]; const cnt = ch => first.split(ch).length - 1;
+  let sep = ","; if (cnt(";") > cnt(sep)) sep = ";"; if (cnt("\t") > cnt(sep)) sep = "\t";
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i+1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === sep) { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i+1] === "\n") i++; row.push(cell); cell = ""; rows.push(row); row = []; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+
+function parseCsv(text) {
+  let rows = readCsv(text); const out = [];
+  if (!rows.length) return out;
+  const h = rows[0].map(x => x.trim().toLowerCase());
+  let name=-1, first=-1, middle=-1, last=-1, org=-1, title=-1, note=-1, labels=-1, fav=-1, origin=-1; const phones=[], mails=[]; let addrs=[], addrF=[];
+  h.forEach((x, i) => {
+    const meta = /label|type|סוג/.test(x);
+    if (["name","שם","display name","full name","שם מלא","fn"].includes(x)) name = i;
+    else if (["first name","given name","שם פרטי"].includes(x)) first = i;
+    else if (["middle name","additional name"].includes(x)) middle = i;
+    else if (["last name","family name","שם משפחה"].includes(x)) last = i;
+    else if (["מועדף","starred","favorite"].includes(x)) fav = i;
+    else if (["source","מקור"].includes(x)) origin = i;
+    else if ((/phone|טלפון|mobile|נייד/.test(x) && !meta) || x === "number" || x === "מספר") phones.push(i);
+    else if (/mail|דוא/.test(x) && !meta) mails.push(i);
+    else if (/title|תפקיד/.test(x)) { if (title < 0) title = i; }
+    else if (/organization|company|ארגון|חברה/.test(x) && !meta && !/department/.test(x)) { if (org < 0) org = i; }
+    else if (/address|כתובת|street/.test(x) && !meta) (x.includes("formatted") ? addrF : addrs).push(i);
+    else if (["notes","note","הערות","הערה"].includes(x)) note = i;
+    else if (["labels","group membership","תוויות","קבוצה","categories"].includes(x)) labels = i;
+  });
+  if (addrF.length) addrs = addrF;
+  if (name < 0 && first < 0 && last < 0 && !phones.length) { name = 0; phones.push(1); } else rows = rows.slice(1);
+  const cell = (r, i) => i >= 0 && r[i] != null ? String(r[i]).trim() : "";
+  for (const r of rows) {
+    const c = blank();
+    c.name = cell(r, name) || [first, middle, last].map(i => cell(r, i)).filter(Boolean).join(" ");
+    const ph = new Set(); phones.forEach(i => cell(r,i).split(/:::|,(?=\s*[+\d])/).map(x=>x.trim()).filter(Boolean).forEach(p => ph.add(p))); c.phones = [...ph];
+    const em = new Set(); mails.forEach(i => cell(r,i).split(/:::|,/).map(x=>x.trim()).filter(Boolean).forEach(p => em.add(p))); c.emails = [...em];
+    c.org = cell(r, org); c.title = cell(r, title); c.note = cell(r, note); c.origin = cell(r, origin);
+    for (const i of addrs) if (!c.address) c.address = cell(r, i).replace(/\n/g, " ");
+    if (labels >= 0) cell(r, labels).split(/:::|;|,/).map(x=>x.trim()).filter(Boolean).forEach(g => {
+      if (/^\*\s*starred$/i.test(g)) c.starred = true; else if (!g.startsWith("*")) c.groups.push(g);
+    });
+    if (fav >= 0 && /^(כן|yes|1|true)$/i.test(cell(r, fav))) c.starred = true;
+    if (!c.name && !c.phones.length && !c.emails.length) continue;
+    if (!c.name) c.name = c.phones[0] || c.emails[0];
+    out.push(c);
+  }
+  return out;
+}
+
+async function readFileText(file) {
+  const buf = await file.arrayBuffer();
+  let t = new TextDecoder("utf-8").decode(buf);
+  if (t.includes("\uFFFD")) { try { t = new TextDecoder("windows-1255").decode(buf); } catch {} }
+  return t.replace(/^\uFEFF/, "");
+}
+
+async function addFiles(files) {
+  const added = [];
+  for (const f of files) {
+    const text = await readFileText(f);
+    const list = /^\s*BEGIN:VCARD/i.test(text) ? parseVcf(text) : parseCsv(text);
+    if (!list.length) { alert("לא נמצאו אנשי קשר בקובץ " + f.name); continue; }
+    const base = f.name.replace(/\.(vcf|csv|txt)$/i, "");
+    // a backup made by the app records where each contact came from: split it back into those types
+    const byOrigin = new Map();
+    list.forEach(c => { const o = c.origin || ""; if (!byOrigin.has(o)) byOrigin.set(o, []); byOrigin.get(o).push(c); });
+    for (const [origin, items] of byOrigin) {
+      const src = { id: nextId("s"), label: origin ? origin + " (מ" + base + ")" : base, cat: origin ? catFromOrigin(origin) : guessCat(f.name, text) };
+      S.sources.push(src);
+      items.forEach(c => { c.src = src.id; c.uid = nextId("c"); S.contacts.push(c); });
+      added.push(`${src.label}: ${items.length}`);
+    }
+  }
+  save(); renderAll();
+  if (added.length) toastMsg("נוספו: " + added.join(" · "));
+}
+
+// ================================================================ rendering
+function badge(cat) { const c = CAT[cat] || CAT.other; return `<span class="badge ${c[2]}">${c[1]}</span>`; }
+let toastTimer;
+function toastMsg(t) { const el = $("status"); el.textContent = t; clearTimeout(toastTimer); toastTimer = setTimeout(renderTable, 3500); }
+
+function renderSources() {
+  const box = $("sources");
+  if (!S.sources.length) { box.innerHTML = `<div class="muted">עדיין אין כאן אנשי קשר. הוסיפי קובץ למטה.</div>`; return; }
+  box.innerHTML = S.sources.map(s => {
+    const n = S.contacts.filter(c => c.src === s.id).length;
+    const opts = Object.entries(CAT).map(([k, v]) => `<option value="${k}" ${k===s.cat?"selected":""}>${v[0]}</option>`).join("");
+    return `<div class="src">
+      <input type="checkbox" data-vis="${s.id}" ${S.hidden.includes(s.id)?"":"checked"} title="הצג או הסתר">
+      ${badge(s.cat)}
+      <span class="lbl" title="${esc(s.label)} – לחיצה כפולה לשינוי שם" data-ren="${s.id}">${esc(s.label)}</span>
+      <select data-cat="${s.id}" title="סוג" style="padding:2px 4px;font-size:12px">${opts}</select>
+      <span class="n">${n}</span>
+      <button class="x" data-rm="${s.id}" title="הסר">✕</button>
+    </div>`;
+  }).join("");
+}
+
+function renderLabels() {
+  const sel = $("label"), cur = sel.value;
+  const all = [...new Set(S.contacts.flatMap(c => c.groups))].sort((a,b)=>a.localeCompare(b,"he"));
+  sel.innerHTML = `<option value="">כל התוויות</option>` + all.map(l => `<option ${l===cur?"selected":""}>${esc(l)}</option>`).join("");
+}
+
+function matches(c) {
+  if (S.hidden.includes(c.src) || !srcById(c.src)) return false;
+  if (S.favOnly && !c.starred) return false;
+  const lab = $("label").value; if (lab && !c.groups.includes(lab)) return false;
+  const q = $("search").value.trim().toLowerCase(); if (!q) return true;
+  if (c.name.toLowerCase().includes(q)) return true;
+  const qd = digits(q); if (qd && c.phones.some(p => digits(p).includes(qd))) return true;
+  return c.emails.some(e => e.toLowerCase().includes(q));
+}
+
+function computeShown() {
+  const base = S.contacts.filter(matches);
+  if (S.merge) {
+    const m = new Map();
+    for (const c of base) {
+      const k = dupKey(c); let g = m.get(k);
+      if (!g) { g = clone(c); g.uid = "M" + k; g.members = []; m.set(k, g); } else absorb(g, c);
+      g.members.push(c);
+    }
+    shown = [...m.values()];
+  } else shown = base;
+  shown.sort((a, b) => a.name.localeCompare(b.name, "he"));
+}
+
+function renderTable() {
+  computeShown();
+  const sel = shown.filter(c => selected.has(c.uid)).length;
+  $("status").textContent = `מוצגים ${shown.length} · נבחרו ${sel}` + (undoStack.length ? ` · אפשר לבטל: ${undoStack[undoStack.length-1].text}` : "");
+  if (!shown.length) { $("tableWrap").innerHTML = `<div class="empty">${S.contacts.length ? "אין אנשי קשר שמתאימים לבחירה. אפשר לשנות ב\"מה להציג\"." : "פתחי קובץ אנשי קשר כדי להתחיל."}</div>`; return; }
+  const rows = shown.slice(0, 3000).map(c => {
+    const members = c.members || [c];
+    const cats = [...new Set(members.map(m => m.src))].map(id => srcById(id)).filter(Boolean).map(s => `<span title="${esc(s.label)}">${badge(s.cat)}</span>`).join("");
+    const det = [];
+    if (S.fields.includes("phone") && c.phones.length) det.push(c.phones.join(" · "));
+    if (S.fields.includes("email") && c.emails.length) det.push(c.emails.join(" · "));
+    if (S.fields.includes("org") && (c.org || c.title)) det.push([c.title, c.org].filter(Boolean).join(" · "));
+    if (S.fields.includes("address") && c.address) det.push(c.address);
+    if (S.fields.includes("note") && c.note) det.push(c.note);
+    return `<tr data-uid="${esc(c.uid)}" class="${selected.has(c.uid) ? "sel" : ""}">
+      <td style="width:28px"><input type="checkbox" ${selected.has(c.uid) ? "checked" : ""} tabindex="-1"></td>
+      <td style="width:30px"><button class="star ${c.starred?"on":""}" data-star="${esc(c.uid)}" title="מועדף">★</button></td>
+      <td style="width:90px"><div class="badges">${cats}</div></td>
+      <td><div class="name">${esc(c.name)}</div><div class="det">${esc(det.join("\n"))}</div></td>
+      <td class="det">${esc(c.groups.join(", "))}</td></tr>`;
+  }).join("");
+  $("tableWrap").innerHTML = `<table><thead><tr><th></th><th></th><th>סוג</th><th>שם ופרטים</th><th>תוויות</th></tr></thead><tbody>${rows}</tbody></table>` +
+    (shown.length > 3000 ? `<div class="empty">מוצגים 3000 הראשונים. צמצמי בחיפוש או בבחירה.</div>` : "");
+}
+
+function renderAll() { renderSources(); renderLabels(); renderTable(); }
+
+// ================================================================ dialogs
+function dialog(title, html, buttons) {
+  if ($("dlg").open) $("dlg").close();
+  $("dlgBody").innerHTML = `<h3>${esc(title)}</h3>${html}`;
+  const foot = $("dlgFoot"); foot.innerHTML = "";
+  buttons.forEach(([label, fn, primary]) => {
+    const b = document.createElement("button"); b.textContent = label; if (primary) b.className = "primary";
+    b.onclick = () => { const keep = fn && fn(); if (keep !== true) $("dlg").close(); };
+    foot.appendChild(b);
+  });
+  $("dlg").showModal();
+}
+const radioList = (name, items, checkedIdx = 0) => items.map(([v, html], i) => `<label class="choice"><input type="radio" name="${name}" value="${esc(v)}" ${i===checkedIdx?"checked":""}> ${html}</label>`).join("");
+const checkList = (name, items) => items.map(([v, html, on]) => `<label class="choice"><input type="checkbox" name="${name}" value="${esc(v)}" ${on?"checked":""}> ${html}</label>`).join("");
+const picked = name => (document.querySelector(`input[name=${name}]:checked`) || {}).value;
+const pickedAll = name => [...document.querySelectorAll(`input[name=${name}]:checked`)].map(x => x.value);
+const srcItem = s => `${badge(s.cat)} ${esc(s.label)} <span class="muted">(${S.contacts.filter(c=>c.src===s.id).length})</span>`;
+
+// ---------------------------------------------------------------- what to show
+function showDisplay() {
+  if (!S.sources.length) return alert("עדיין אין סוגים. הוסיפי קובץ קודם.");
+  dialog("מה להציג", `
+    <p class="muted">הבחירה נשמרת ותחזור גם בפעם הבאה שתפתחי.</p>
+    <b>סוגים:</b>${checkList("vis", S.sources.map(s => [s.id, srcItem(s), !S.hidden.includes(s.id)]))}
+    <div class="row" style="margin:4px 0 12px"><button type="button" id="vAll">הכול</button><button type="button" id="vNone">כלום</button>
+      ${Object.entries(CAT).map(([k,v]) => S.sources.some(s=>s.cat===k) ? `<button type="button" data-only="${k}">רק ${v[0]}</button>` : "").join("")}</div>
+    <b>עוד:</b>
+    <label class="choice"><input type="checkbox" id="dFav" ${S.favOnly?"checked":""}> ★ מועדפים בלבד</label>
+    <label class="choice"><input type="checkbox" id="dMerge" ${S.merge?"checked":""}> איחוד כפולים</label>
+    <b>מה להציג מתחת לשם:</b>
+    ${checkList("fld", [["phone","טלפון"],["email","דואר אלקטרוני"],["org","ארגון ותפקיד"],["address","כתובת"],["note","הערה"]].map(([k,t]) => [k,t,S.fields.includes(k)]))}`,
+    [["שמור", () => {
+      const vis = pickedAll("vis"); S.hidden = S.sources.map(s => s.id).filter(id => !vis.includes(id));
+      S.favOnly = $("dFav").checked; S.merge = $("dMerge").checked; S.fields = pickedAll("fld");
+      $("favOnly").checked = S.favOnly; $("merge").checked = S.merge;
+      selected.clear(); save(); renderAll();
+    }, true], ["ביטול"]]);
+  const set = f => document.querySelectorAll("input[name=vis]").forEach(x => x.checked = f(x.value));
+  $("vAll").onclick = () => set(() => true);
+  $("vNone").onclick = () => set(() => false);
+  document.querySelectorAll("[data-only]").forEach(b => b.onclick = () => set(id => srcById(id).cat === b.dataset.only));
+}
+
+// ---------------------------------------------------------------- copy
+function newSourceOptions() { return Object.entries(CAT).filter(([k])=>k!=="file").map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join(""); }
+
+function chooseTarget(items, excludeId, title) {
+  const targets = S.sources.filter(s => s.id !== excludeId);
+  dialog(title, `<div class="stack">${radioList("tgt", [...targets.map(s => [s.id, srcItem(s)]), ["__new", `רשימה חדשה מסוג <select id="newCat">${newSourceOptions()}</select>`]], targets.length ? 0 : 0)}</div>
+     <p class="muted">יעד מסוג סים שומר רק שם ומספר, לפי הגדרות הסים שבצד.</p>`,
+    [["המשך", () => {
+      let tid = picked("tgt");
+      if (tid === "__new") {
+        const cat = $("newCat").value;
+        const s = { id: nextId("s"), label: CAT[cat][0] + " – רשימה חדשה", cat };
+        S.sources.push(s); tid = s.id;
+        undoStack.push({ text: "יצירת " + s.label, undo: () => { S.sources = S.sources.filter(x => x.id !== s.id); } });
+      }
+      const target = srcById(tid);
+      setTimeout(() => target.cat === "google" ? chooseLabel(items, target) : preview(items, target, null), 0);
+    }, true], ["ביטול"]]);
+}
+
+function chooseLabel(items, target) {
+  const existing = [...new Set(S.contacts.filter(c => c.src === target.id).flatMap(c => c.groups))].sort();
+  const today = new Date().toLocaleDateString("he-IL");
+  dialog("לאיזו תווית בגוגל?", `<div class="stack">${radioList("lab", [["", "בלי תווית"], ...existing.map(l => [l, esc(l)]), ["__new", `תווית חדשה: <input type="text" id="newLab" value="מהטלפון ${esc(today)}">`]], 0)}</div>`,
+    [["המשך", () => {
+      let l = picked("lab"); if (l === "__new") l = $("newLab").value.trim();
+      setTimeout(() => preview(items, target, l || null), 0); return true;
+    }, true], ["ביטול"]]);
+}
+
+function startCopyFromTo() {
+  if (!S.sources.length) return alert("עדיין אין סוגים. הוסיפי קובץ קודם.");
+  dialog("להעתיק מ…", `<div class="stack">${radioList("from", S.sources.map(s => [s.id, srcItem(s)]))}</div>
+    ${S.favOnly ? `<p class="muted">מוצגים כרגע רק מועדפים, ולכן יועתקו רק המועדפים.</p>` : ""}`,
+    [["המשך", () => {
+      const from = srcById(picked("from"));
+      const items = S.contacts.filter(c => c.src === from.id && (!S.favOnly || c.starred));
+      if (!items.length) { alert("אין אנשי קשר בסוג הזה."); return true; }
+      setTimeout(() => chooseTarget(items, from.id, `להעתיק ${items.length} מ"${from.label}" אל…`), 0); return true;
+    }, true], ["ביטול"]]);
+}
+
+function startCopySelected() {
+  const sel = shown.filter(c => selected.has(c.uid));
+  if (!sel.length) return alert("לא נבחרו אנשי קשר. סמני שורות או לחצי \"בחר הכל\".");
+  chooseTarget(sel, null, `להעתיק ${sel.length} נבחרים אל…`);
+}
+
+function plan(sel, target) {
+  const sim = target.cat === "sim", maxLen = Math.max(4, +$("simLen").value || 14), allNums = $("simAll").checked;
+  const existing = new Set();
+  S.contacts.filter(c => c.src === target.id).forEach(c => { c.phones.forEach(p => existing.add("P" + phoneKey(p))); if (!c.phones.length) existing.add("N" + normName(c.name)); });
+  const p = { items: [], dup: 0, noNumber: 0, lost: 0, same: 0 };
+  for (const o of sel) {
+    const members = o.members || [o];
+    if (members.some(m => m.src === target.id)) { p.same++; continue; }
+    const c = flatten(o);
+    if (sim) {
+      if (!c.phones.length) { p.noNumber++; continue; }
+      if (c.emails.length || c.address || c.org || c.note || (!allNums && c.phones.length > 1)) p.lost++;
+      const nums = allNums ? c.phones : [c.phones[0]]; let n = 0;
+      for (const num of nums) {
+        if (existing.has("P" + phoneKey(num))) { p.dup++; continue; }
+        n++; const suffix = n > 1 ? " " + n : "";
+        let nm = c.name; if (nm.length + suffix.length > maxLen) nm = nm.slice(0, Math.max(1, maxLen - suffix.length)).trim();
+        const s = blank(); s.name = nm + suffix; s.phones = [num.replace(/[^\d+*#]/g, "")]; s.starred = c.starred;
+        existing.add("P" + phoneKey(num)); p.items.push(s);
+      }
+    } else {
+      const dup = c.phones.some(ph => existing.has("P" + phoneKey(ph))) || (!c.phones.length && existing.has("N" + normName(c.name)));
+      if (dup) { p.dup++; continue; }
+      c.phones.forEach(ph => existing.add("P" + phoneKey(ph))); if (!c.phones.length) existing.add("N" + normName(c.name));
+      c.origin = ""; p.items.push(c);
+    }
+  }
+  return p;
+}
+
+function preview(sel, target, labelName) {
+  const p = plan(sel, target);
+  const lines = [`<p>יעד: ${badge(target.cat)} <b>${esc(target.label)}</b>${labelName ? ` · תווית: <b>${esc(labelName)}</b>` : ""}</p>`, `<p>ייווצרו: <b>${p.items.length}</b> רשומות</p>`];
+  if (p.dup) lines.push(`<p>ידולגו כי כבר קיימים ביעד: ${p.dup}</p>`);
+  if (p.same) lines.push(`<p>ידולגו כי הם כבר ביעד הזה: ${p.same}</p>`);
+  if (p.noNumber) lines.push(`<p>ידולגו כי אין להם מספר (סים שומר רק שם ומספר): ${p.noNumber}</p>`);
+  if (p.lost) lines.push(`<p>אצל ${p.lost} יישמרו רק שם ומספר</p>`);
+  lines.push(`<p class="muted">דוגמה:</p><ul class="sample">` + p.items.slice(0, 10).map(c => `<li>${c.starred?"★ ":""}${esc(c.name)} <span class="muted">${esc(c.phones[0] || "")}</span></li>`).join("") + (p.items.length > 10 ? "<li>…</li>" : "") + "</ul>");
+  dialog("תצוגה מקדימה", lines.join(""), p.items.length ? [["בצע", () => execute(p.items, target, labelName), true], ["ביטול"]] : [["סגור"]]);
+}
+
+function execute(items, target, labelName) {
+  const uids = new Set();
+  items.forEach(c => { c.src = target.id; c.uid = nextId("c"); uids.add(c.uid); if (labelName && !c.groups.includes(labelName)) c.groups.push(labelName); S.contacts.push(c); });
+  S.hidden = S.hidden.filter(id => id !== target.id);
+  undoStack.push({ text: `העתקה של ${items.length} אל ${target.label}`, undo: () => { S.contacts = S.contacts.filter(c => !uids.has(c.uid)); } });
+  selected.clear(); save(); renderAll();
+  toastMsg(`הועתקו ${items.length} אל ${target.label}${labelName ? ", תווית " + labelName : ""}. כדי שזה יגיע לטלפון או לגוגל, ייצאי את "${target.label}" לקובץ.`);
+}
+
+// ---------------------------------------------------------------- favorites, delete, undo
+function setStar(uids, on) {
+  const ids = new Set();
+  shown.filter(c => uids.has(c.uid)).forEach(c => (c.members || [c]).forEach(m => ids.add(m.uid)));
+  const before = S.contacts.filter(c => ids.has(c.uid)).map(c => [c, c.starred]);
+  before.forEach(([c]) => c.starred = on);
+  undoStack.push({ text: on ? "סימון מועדפים" : "הסרת מועדף", undo: () => before.forEach(([c, v]) => c.starred = v) });
+  save(); renderTable();
+}
+
+function deleteSelected() {
+  const sel = shown.filter(c => selected.has(c.uid)); if (!sel.length) return alert("לא נבחרו אנשי קשר.");
+  const ids = new Set(sel.flatMap(c => (c.members || [c]).map(m => m.uid)));
+  dialog("מחיקה", `<p>${ids.size} רשומות יימחקו מהרשימות כאן. הקבצים המקוריים במחשב לא משתנים.</p>`, [["מחק", () => {
+    const removed = S.contacts.filter(c => ids.has(c.uid));
+    S.contacts = S.contacts.filter(c => !ids.has(c.uid));
+    undoStack.push({ text: `מחיקה של ${removed.length}`, undo: () => { S.contacts.push(...removed); } });
+    selected.clear(); save(); renderAll();
+  }, true], ["ביטול"]]);
+}
+
+function undo() {
+  const op = undoStack.pop(); if (!op) return alert("אין פעולה לביטול.");
+  op.undo(); selected.clear(); save(); renderAll();
+}
+
+// ================================================================ export formats
+const vesc = s => String(s).replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;");
+const srcLabel = c => (srcById(c.src) || {}).label || "";
+function toVcf(list) {
+  return list.map(c => {
+    const l = ["BEGIN:VCARD", "VERSION:3.0", "FN:" + vesc(c.name), "N:;" + vesc(c.name) + ";;;"];
+    c.phones.forEach(p => l.push("TEL;TYPE=CELL:" + vesc(p)));
+    c.emails.forEach(e => l.push("EMAIL:" + vesc(e)));
+    if (c.org) l.push("ORG:" + vesc(c.org)); if (c.title) l.push("TITLE:" + vesc(c.title));
+    if (c.address) l.push("ADR;TYPE=HOME:;;" + vesc(c.address) + ";;;;");
+    if (c.note) l.push("NOTE:" + vesc(c.note));
+    if (c.groups.length) l.push("CATEGORIES:" + c.groups.map(g => g.replace(/,/g, " ")).join(","));
+    if (c.starred) l.push("X-STARRED:1");
+    if (srcLabel(c)) l.push("X-SOURCE:" + vesc(srcLabel(c)));
+    l.push("END:VCARD"); return l.join("\r\n");
+  }).join("\r\n") + "\r\n";
+}
+const csvCell = v => { v = String(v ?? ""); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+const csv = rows => "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+function fullTable(list) {
+  const mp = Math.max(1, ...list.map(c => c.phones.length)), me = Math.max(1, ...list.map(c => c.emails.length));
+  const head = ["שם", ...Array.from({length:mp},(_, i)=>"טלפון "+(i+1)), ...Array.from({length:me},(_, i)=>'דוא"ל '+(i+1)), "ארגון","תפקיד","כתובת","הערות","תוויות","מועדף","מקור"];
+  return [head, ...list.map(c => [c.name, ...Array.from({length:mp},(_, i)=>c.phones[i]||""), ...Array.from({length:me},(_, i)=>c.emails[i]||""), c.org, c.title, c.address, c.note, c.groups.join(" ::: "), c.starred?"כן":"", srcLabel(c)])];
+}
+const toCsv = list => csv(fullTable(list));
+function toGoogleCsv(list) {
+  const head = ["First Name","Last Name","Phone 1 - Label","Phone 1 - Value","Phone 2 - Label","Phone 2 - Value","E-mail 1 - Label","E-mail 1 - Value","Organization Name","Organization Title","Address 1 - Formatted","Notes","Labels"];
+  return csv([head, ...list.map(c => [c.name, "", c.phones[0] ? "Mobile" : "", c.phones[0]||"", c.phones[1] ? "Mobile" : "", c.phones.slice(1).join(" ::: "), c.emails[0] ? "Other" : "", c.emails.join(" ::: "), c.org, c.title, c.address, c.note, [...c.groups, ...(c.starred ? ["* starred"] : [])].join(" ::: ")])]);
+}
+function toOutlookCsv(list) {
+  const head = ["First Name","Last Name","Mobile Phone","Home Phone","Business Phone","E-mail Address","E-mail 2 Address","Company","Job Title","Home Street","Notes","Categories"];
+  return csv([head, ...list.map(c => [c.name, "", c.phones[0]||"", c.phones[1]||"", c.phones.slice(2).join(", "), c.emails[0]||"", c.emails[1]||"", c.org, c.title, c.address, c.note, c.groups.join(";")])]);
+}
+function toSimCsv(list) {
+  const maxLen = Math.max(4, +$("simLen").value || 14);
+  return csv([["Name","Number"], ...list.filter(c => c.phones.length).map(c => [c.name.slice(0, maxLen).trim(), c.phones[0].replace(/[^\d+*#]/g, "")])]);
+}
+function toTxt(list) {
+  return list.map(c => [ (c.starred?"★ ":"") + c.name, ...c.phones.map(p => "   טלפון: " + p), ...c.emails.map(e => '   דוא"ל: ' + e),
+    ...(c.org||c.title ? ["   " + [c.title, c.org].filter(Boolean).join(" ")] : []), ...(c.address ? ["   כתובת: " + c.address] : []),
+    ...(c.note ? ["   הערה: " + c.note] : []), ...(c.groups.length ? ["   תוויות: " + c.groups.join(", ")] : []), "   מקור: " + srcLabel(c) ].join("\r\n")).join("\r\n\r\n") + "\r\n";
+}
+
+// minimal xlsx (zip without compression)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const [name, text] of files) {
+    const nb = enc.encode(name), db = enc.encode(text), crc = crc32(db);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, crc, true); h.setUint32(18, db.length, true); h.setUint32(22, db.length, true); h.setUint16(26, nb.length, true);
+    parts.push(new Uint8Array(h.buffer), nb, db);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, db.length, true); c.setUint32(24, db.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), nb);
+    off += 30 + nb.length + db.length;
+  }
+  const csize = central.reduce((a, b) => a + b.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+const xe = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+const colName = i => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+function toXlsx(list) {
+  const rows = fullTable(list);
+  const data = rows.map((r, ri) => `<row r="${ri+1}">` + r.map((v, ci) => v === "" || v == null ? "" : `<c r="${colName(ci)}${ri+1}" t="inlineStr"${ri===0?' s="1"':""}><is><t xml:space="preserve">${xe(v)}</t></is></c>`).join("") + "</row>").join("");
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zip([
+    ["[Content_Types].xml", X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ["_rels/.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ["xl/workbook.xml", X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="אנשי קשר" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ["xl/_rels/workbook.xml.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ["xl/styles.xml", X + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+    ["xl/worksheets/sheet1.xml", X + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="30" width="16" customWidth="1"/></cols><sheetData>' + data + '</sheetData></worksheet>']
+  ]);
+}
+function printPdf(groups) {
+  const w = window.open("", "_blank");
+  if (!w) return alert("הדפדפן חסם חלון חדש. אפשרי חלונות קופצים לקובץ הזה ונסי שוב.");
+  const body = groups.map(([name, list]) => `<h1>${esc(name)} <small>(${list.length})</small></h1>` + list.map(c =>
+    `<div class="c"><b>${c.starred?"★ ":""}${esc(c.name)}</b><div>${esc([...c.phones, ...c.emails].join("   "))}</div>${c.org||c.title?`<div>${esc([c.title,c.org].filter(Boolean).join(" "))}</div>`:""}${c.address?`<div>${esc(c.address)}</div>`:""}</div>`).join("")).join('<div style="page-break-after:always"></div>');
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="he"><head><meta charset="utf-8"><title>אנשי קשר</title><style>body{font-family:Arial,sans-serif;margin:24px}h1{font-size:20px}small{color:#777}.c{padding:6px 0;border-bottom:1px solid #ddd;break-inside:avoid}.c div{color:#444;font-size:13px}</style></head><body>${body}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.close();
+}
+
+const FORMATS = {
+  vcf: ["vCard ‏(.vcf) – לטלפון, לגוגל ולכל תוכנה", l => new Blob([toVcf(l)], {type:"text/vcard"}), ".vcf"],
+  csv: ["CSV מלא – נפתח באקסל", l => new Blob([toCsv(l)], {type:"text/csv"}), ".csv"],
+  xlsx: ["אקסל ‏(.xlsx)", toXlsx, ".xlsx"],
+  google: ["CSV בתבנית גוגל – לייבוא באנשי הקשר של גוגל", l => new Blob([toGoogleCsv(l)], {type:"text/csv"}), "_google.csv"],
+  outlook: ["CSV בתבנית אאוטלוק", l => new Blob([toOutlookCsv(l)], {type:"text/csv"}), "_outlook.csv"],
+  sim: ["CSV לסים – שם ומספר בלבד", l => new Blob([toSimCsv(l)], {type:"text/csv"}), "_sim.csv"],
+  pdf: ["PDF – רשימה להדפסה (נפתח חלון הדפסה, בוחרים 'שמירה כ־PDF')", null, ""],
+  txt: ["טקסט פשוט ‏(.txt)", l => new Blob(["\uFEFF" + toTxt(l)], {type:"text/plain"}), ".txt"]
+};
+
+function download(name, blob) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; };
+const safe = s => String(s).replace(/[\\/:*?"<>|#&'()]/g, "").replace(/\s+/g, "_");
+
+function startExport() {
+  const sel = shown.filter(c => selected.has(c.uid));
+  const opts = [];
+  if (sel.length) opts.push(["sel", `את ${sel.length} הנבחרים`]);
+  if (!S.sources.length) return alert("אין מה לייצא.");
+  dialog("ייצוא לקובץ", `
+    ${sel.length ? `<b>מה לייצא:</b>${radioList("what", [["sel", `את ${sel.length} הנבחרים`], ["src", "לפי סוגים (מסומנים למטה)"]])}` : ""}
+    <b>סוגים:</b>${checkList("exs", S.sources.map(s => [s.id, srcItem(s), !S.hidden.includes(s.id)]))}
+    ${S.favOnly ? `<label class="choice"><input type="checkbox" id="exFav" checked> רק מועדפים</label>` : ""}
+    <b>סוג קובץ:</b>${radioList("fmt", Object.entries(FORMATS).map(([k, v]) => [k, esc(v[0])]))}
+    <b>כמה קבצים:</b>${radioList("split", [["one", "קובץ אחד"], ["each", "קובץ נפרד לכל סוג"]])}`,
+    [["ייצא", () => {
+      const fmt = picked("fmt"), f = FORMATS[fmt];
+      let groups;
+      if (sel.length && picked("what") === "sel") groups = [["נבחרים", sel.map(flatten)]];
+      else {
+        const favOnly = $("exFav") && $("exFav").checked;
+        groups = pickedAll("exs").map(id => [srcById(id).label, S.contacts.filter(c => c.src === id && (!favOnly || c.starred))]).filter(g => g[1].length);
+      }
+      if (!groups.length) { alert("לא נבחר אף סוג עם אנשי קשר."); return true; }
+      if (picked("split") === "one" && groups.length > 1) groups = [["אנשי_קשר", groups.flatMap(g => g[1])]];
+      if (fmt === "pdf") { printPdf(groups); return; }
+      groups.forEach(([name, list], i) => setTimeout(() => download(safe(name) + "_" + stamp() + f[2], f[1](list)), i * 500));
+      toastMsg(`יוצאו ${groups.reduce((a, g) => a + g[1].length, 0)} אנשי קשר ב־${groups.length} קבצים.`);
+    }, true], ["ביטול"]]);
+}
+
+// ================================================================ events
+$("drop").onclick = () => $("file").click();
+$("file").onchange = e => { addFiles([...e.target.files]); e.target.value = ""; };
+["dragover","dragenter"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $("drop").classList.add("over"); }));
+["dragleave","drop"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
+document.addEventListener("drop", e => { if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
+
+$("sources").addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.vis) { if (t.checked) S.hidden = S.hidden.filter(x => x !== t.dataset.vis); else S.hidden.push(t.dataset.vis); selected.clear(); save(); renderTable(); }
+  if (t.dataset.cat) { srcById(t.dataset.cat).cat = t.value; save(); renderAll(); }
+});
+$("sources").addEventListener("click", e => {
+  const id = e.target.dataset && e.target.dataset.rm; if (!id) return;
+  const s = srcById(id), removed = S.contacts.filter(c => c.src === id);
+  if (!confirm(`להסיר את "${s.label}" (${removed.length} אנשי קשר)?`)) return;
+  S.sources = S.sources.filter(x => x.id !== id); S.contacts = S.contacts.filter(c => c.src !== id);
+  undoStack.push({ text: "הסרת " + s.label, undo: () => { S.sources.push(s); S.contacts.push(...removed); } });
+  selected.clear(); save(); renderAll();
+});
+$("sources").addEventListener("dblclick", e => {
+  const id = e.target.dataset && e.target.dataset.ren; if (!id) return;
+  const s = srcById(id), n = prompt("שם חדש:", s.label);
+  if (n && n.trim()) { s.label = n.trim(); save(); renderAll(); }
+});
+$("newList").onclick = () => {
+  dialog("רשימה ריקה חדשה", `<div class="stack"><label>שם: <input type="text" id="nlName" value="רשימה חדשה"></label>
+    <label>סוג: <select id="nlCat">${newSourceOptions()}</select></label></div>`,
+    [["צור", () => { const s = { id: nextId("s"), label: $("nlName").value.trim() || "רשימה", cat: $("nlCat").value }; S.sources.push(s); save(); renderAll(); }, true], ["ביטול"]]);
+};
+$("clearAll").onclick = () => {
+  if (!confirm("למחוק את כל הרשימות והבחירות ששמורות בדפדפן? הקבצים במחשב לא יימחקו.")) return;
+  try { localStorage.removeItem("contactsManager"); } catch {}
+  location.reload();
+};
+$("label").onchange = () => { selected.clear(); renderTable(); };
+$("search").oninput = renderTable;
+$("favOnly").onchange = () => { S.favOnly = $("favOnly").checked; selected.clear(); save(); renderTable(); };
+$("merge").onchange = () => { S.merge = $("merge").checked; selected.clear(); save(); renderTable(); };
+$("simLen").onchange = save; $("simAll").onchange = save;
+$("display").onclick = showDisplay;
+$("copyFT").onclick = startCopyFromTo;
+$("copy").onclick = startCopySelected;
+$("export").onclick = startExport;
+$("favSel").onclick = () => { if (!selected.size) return alert("לא נבחרו אנשי קשר."); setStar(selected, true); };
+$("selAll").onclick = () => { shown.forEach(c => selected.add(c.uid)); renderTable(); };
+$("selNone").onclick = () => { selected.clear(); renderTable(); };
+$("del").onclick = deleteSelected;
+$("undo").onclick = undo;
+$("tableWrap").addEventListener("click", e => {
+  const st = e.target.dataset && e.target.dataset.star;
+  if (st) { const c = shown.find(x => x.uid === st); setStar(new Set([st]), !c.starred); return; }
+  const tr = e.target.closest("tr[data-uid]"); if (!tr) return;
+  const uid = tr.dataset.uid; if (selected.has(uid)) selected.delete(uid); else selected.add(uid);
+  renderTable();
+});
+load();
+renderAll();
+</script>
+</body>
+</html>
